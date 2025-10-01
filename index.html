@@ -366,55 +366,81 @@
                     <div class="time-grid">
                         <div class="time-box">
                             <label>Tiempo grabado</label>
-                            <div class="time" id="recordedTime">0:00</div>
-                        </div>
-                        <div class="time-box">
-                            <label>Tiempo total</label>
-                            <div class="time" id="totalTime">0:00</div>
-                        </div>
-                    </div>
+// INICIO DE LA FUNCIÓN startRecording REEMPLAZADA
+async function startRecording() {
+    // 1. VERIFICACIÓN CRÍTICA DE COMPATIBILIDAD
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+        alert('Error: La grabación de pantalla (getDisplayMedia) no es compatible con este dispositivo o navegador. Asegúrate de estar usando Chrome/Edge actualizado y de haber instalado la aplicación PWA.');
+        return; // Detiene la función si no hay soporte
+    }
+    
+    try {
+        // La línea que antes fallaba, ahora está protegida por la verificación de arriba.
+        stream = await navigator.mediaDevices.getDisplayMedia({
+            video: { mediaSource: 'screen' },
+            audio: true
+        });
 
-                    <div class="motion-status">
-                        <span style="color: #c4b5fd;">Estado:</span>
-                        <span id="motionStatus">○ Sin cambios</span>
-                    </div>
-                </div>
+        // 2. INICIALIZACIÓN Y CONFIGURACIÓN
+        chunks = [];
+        recordedSeconds = 0;
+        totalSeconds = 0;
+        isPaused = true;
+        previousFrame = null;
 
-                <button class="btn btn-danger" onclick="stopRecording()">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                        <rect x="6" y="6" width="12" height="12"></rect>
-                    </svg>
-                    Detener Grabación
-                </button>
-            </div>
+        canvas = document.createElement('canvas');
+        ctx = canvas.getContext('2d');
 
-            <div id="previewScreen" class="hidden">
-                <div class="video-preview">
-                    <video id="videoPreview" controls></video>
-                </div>
+        mediaRecorder = new MediaRecorder(stream, {
+            mimeType: 'video/webm;codecs=vp9'
+        });
 
-                <div class="time-grid">
-                    <div class="time-box">
-                        <label>⏺ Grabado</label>
-                        <div class="time" id="finalRecorded">0:00</div>
-                    </div>
-                    <div class="time-box">
-                        <label>💾 Ahorrado</label>
-                        <div class="time" id="finalSaved">0:00</div>
-                    </div>
-                </div>
+        mediaRecorder.ondataavailable = (e) => {
+            if (e.data.size > 0) {
+                chunks.push(e.data);
+            }
+        };
 
-                <div class="button-group" style="margin-top: 20px;">
-                    <button class="btn btn-success" onclick="downloadVideo()">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                            <polyline points="7 10 12 15 17 10"></polyline>
-                            <line x1="12" y1="15" x2="12" y2="3"></line>
-                        </svg>
-                        Descargar
-                    </button>
-                    <button class="btn btn-primary" onclick="newRecording()">
-                        🔄 Nueva
+        mediaRecorder.onstop = () => {
+            const blob = new Blob(chunks, { type: 'video/webm' });
+            const url = URL.createObjectURL(blob);
+            document.getElementById('videoPreview').src = url;
+            stream.getTracks().forEach(track => track.stop());
+            
+            document.getElementById('finalRecorded').textContent = formatTime(recordedSeconds);
+            document.getElementById('finalSaved').textContent = formatTime(totalSeconds - recordedSeconds);
+            
+            showScreen('previewScreen');
+        };
+
+        mediaRecorder.start(100);
+
+        timeInterval = setInterval(() => {
+            totalSeconds++;
+            document.getElementById('totalTime').textContent = formatTime(totalSeconds);
+            
+            if (mediaRecorder.state === 'recording') {
+                recordedSeconds++;
+                document.getElementById('recordedTime').textContent = formatTime(recordedSeconds);
+            }
+        }, 1000);
+
+        showScreen('recordingScreen');
+        analyzeFrame();
+
+    } catch (err) {
+        // 3. CAPTURA DE ERRORES DE PERMISOS
+        let errorMessage = 'Error al iniciar grabación.';
+        if (err.name === 'NotAllowedError') {
+            errorMessage = 'Permiso denegado por el usuario. No se puede iniciar la grabación.';
+        } else if (err.name === 'NotFoundError') {
+             errorMessage = 'No se encontró una fuente de pantalla disponible.';
+        } else {
+             errorMessage = `Error desconocido: ${err.message}`;
+        }
+        alert(errorMessage);
+        }
+    }
                     </button>
                 </div>
             </div>
